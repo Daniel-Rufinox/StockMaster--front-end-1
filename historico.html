@@ -1,0 +1,228 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Histórico de Movimentações - StockMaster</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .tabela-responsiva {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .tabela-responsiva table {
+      width: 100%;
+      min-width: 750px;
+      border-collapse: collapse;
+    }
+
+    .tabela-responsiva th,
+    .tabela-responsiva td {
+      padding: 10px;
+      text-align: left;
+      border-bottom: 1px solid #ddd;
+    }
+
+    .filtros-historico {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 15px;
+    }
+
+    .filtros-historico input,
+    .filtros-historico select {
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+
+    .tipo-entrada {
+      color: #16803c;
+      font-weight: bold;
+    }
+
+    .tipo-saida {
+      color: #c0392b;
+      font-weight: bold;
+    }
+
+    .mensagem-historico {
+      margin: 12px 0;
+    }
+  </style>
+</head>
+<body>
+
+<main class="conteudo">
+  <section class="pagina">
+    <h1>Histórico de Movimentações</h1>
+    <p>Consulte as entradas e saídas de produtos do estoque.</p>
+
+    <div class="filtros-historico">
+      <input
+        type="text"
+        id="busca"
+        placeholder="Buscar produto ou código..."
+      >
+
+      <select id="filtro-tipo">
+        <option value="">Todas as movimentações</option>
+        <option value="entrada">Entradas</option>
+        <option value="saida">Saídas</option>
+      </select>
+
+      <button type="button" class="btn btn-secundario" id="btn-atualizar">
+        Atualizar
+      </button>
+    </div>
+
+    <p id="mensagem-historico" class="mensagem-historico">
+      Carregando movimentações...
+    </p>
+
+    <div class="tabela-responsiva">
+      <table>
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Produto</th>
+            <th>Código</th>
+            <th>Tipo</th>
+            <th>Quantidade</th>
+            <th>Motivo</th>
+            <th>Observação</th>
+          </tr>
+        </thead>
+        <tbody id="lista-movimentacoes">
+          <tr>
+            <td colspan="7">Carregando...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script src="js/app.js"></script>
+
+<script>
+const API_BASE_URL = 'https://stockmaster-backend-984l.onrender.com';
+
+const lista = document.getElementById('lista-movimentacoes');
+const mensagemHistorico = document.getElementById('mensagem-historico');
+const busca = document.getElementById('busca');
+const filtroTipo = document.getElementById('filtro-tipo');
+
+let movimentacoes = [];
+
+function escaparHTML(valor) {
+  return String(valor ?? '').replace(/[&<>"']/g, caractere => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  })[caractere]);
+}
+
+function formatarData(valor) {
+  if (!valor) return '-';
+
+  const data = new Date(valor);
+
+  if (isNaN(data.getTime())) {
+    return escaparHTML(valor);
+  }
+
+  return data.toLocaleString('pt-BR');
+}
+
+function mostrarMovimentacoes() {
+  const termo = busca.value.toLowerCase().trim();
+  const tipoSelecionado = filtroTipo.value;
+
+  const filtradas = movimentacoes.filter(m => {
+    const produto = String(m.produto_nome ?? '').toLowerCase();
+    const codigo = String(m.produto_codigo ?? '').toLowerCase();
+    const tipo = String(m.tipo ?? '').toLowerCase();
+
+    const correspondeBusca =
+      produto.includes(termo) || codigo.includes(termo);
+
+    const correspondeTipo =
+      !tipoSelecionado || tipo === tipoSelecionado;
+
+    return correspondeBusca && correspondeTipo;
+  });
+
+  if (filtradas.length === 0) {
+    lista.innerHTML = `
+      <tr>
+        <td colspan="7">Nenhuma movimentação encontrada.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  lista.innerHTML = filtradas.map(m => {
+    const tipo = String(m.tipo ?? '').toLowerCase();
+    const classeTipo = tipo === 'entrada' ? 'tipo-entrada' : 'tipo-saida';
+
+    return `
+      <tr>
+        <td>${formatarData(m.data)}</td>
+        <td>${escaparHTML(m.produto_nome)}</td>
+        <td>${escaparHTML(m.produto_codigo)}</td>
+        <td class="${classeTipo}">${escaparHTML(m.tipo)}</td>
+        <td>${escaparHTML(m.quantidade)}</td>
+        <td>${escaparHTML(m.motivo)}</td>
+        <td>${escaparHTML(m.observacao)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function carregarMovimentacoes() {
+  mensagemHistorico.textContent = 'Carregando movimentações...';
+
+  try {
+    const resposta = await fetch(`${API_BASE_URL}/api/movimentacoes/`);
+
+    if (!resposta.ok) {
+      throw new Error('Não foi possível carregar o histórico.');
+    }
+
+    const dados = await resposta.json();
+
+    movimentacoes = Array.isArray(dados) ? dados : [];
+
+    mensagemHistorico.textContent =
+      `${movimentacoes.length} movimentação(ões) encontrada(s).`;
+
+    mostrarMovimentacoes();
+
+  } catch (erro) {
+    mensagemHistorico.textContent =
+      'Erro ao carregar o histórico: ' + erro.message;
+
+    lista.innerHTML = `
+      <tr>
+        <td colspan="7">Não foi possível carregar as movimentações.</td>
+      </tr>
+    `;
+  }
+}
+
+busca.addEventListener('input', mostrarMovimentacoes);
+filtroTipo.addEventListener('change', mostrarMovimentacoes);
+document.getElementById('btn-atualizar')
+  .addEventListener('click', carregarMovimentacoes);
+
+carregarMovimentacoes();
+</script>
+
+</body>
+</html>
