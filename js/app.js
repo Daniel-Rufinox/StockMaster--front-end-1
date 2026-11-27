@@ -1,3 +1,4 @@
+
 /* ============================================================
    StockMaster — JavaScript principal
    Persistência simples com localStorage (projeto front-end)
@@ -139,6 +140,7 @@ function preencherSelectProdutos(select) {
 var MENU = [
   { texto: 'Dashboard', href: 'dashboard.html' },
   { texto: 'Produtos', href: 'produtos.html' },
+  { texto: 'Categorias', href: 'categorias.html' },
   { texto: 'Consulta', href: 'consulta.html' },
   { texto: 'Entrada de Estoque', href: 'entrada.html' },
   { texto: 'Saída de Estoque', href: 'saida.html' },
