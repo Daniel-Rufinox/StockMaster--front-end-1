@@ -1,0 +1,327 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestão de Fornecedores - StockMaster</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<main class="conteudo">
+    <section class="pagina">
+        <h1>Gestão de Fornecedores</h1>
+        <p>Cadastre, consulte, edite e exclua fornecedores.</p>
+
+        <div class="cartao">
+            <h2 id="titulo-formulario">Novo fornecedor</h2>
+
+            <form id="form-fornecedor">
+                <div class="campo">
+                    <label for="nome">Nome *</label>
+                    <input type="text" id="nome" required maxlength="150">
+                </div>
+
+                <div class="campo">
+                    <label for="cnpj">CNPJ</label>
+                    <input type="text" id="cnpj" maxlength="30">
+                </div>
+
+                <div class="campo">
+                    <label for="telefone">Telefone</label>
+                    <input type="text" id="telefone" maxlength="30">
+                </div>
+
+                <div class="campo">
+                    <label for="email">E-mail</label>
+                    <input type="email" id="email" maxlength="150">
+                </div>
+
+                <div class="campo">
+                    <label for="endereco">Endereço</label>
+                    <input type="text" id="endereco" maxlength="200">
+                </div>
+
+                <div class="campo">
+                    <label for="contato">Pessoa de contato</label>
+                    <input type="text" id="contato" maxlength="150">
+                </div>
+
+                <div class="acoes">
+                    <button type="submit" class="btn btn-primario" id="btn-salvar">
+                        Cadastrar fornecedor
+                    </button>
+
+                    <button type="button" class="btn btn-secundario" id="btn-cancelar" hidden>
+                        Cancelar edição
+                    </button>
+                </div>
+            </form>
+
+            <p id="mensagem" role="status"></p>
+        </div>
+
+        <div class="cartao">
+            <h2>Fornecedores cadastrados</h2>
+            <div id="lista-fornecedores">
+                <p>Carregando fornecedores...</p>
+            </div>
+        </div>
+    </section>
+</main>
+
+<script src="js/app.js"></script>
+
+<script>
+const API_BASE_URL = 'https://stockmaster-backend-984l.onrender.com';
+
+const formulario = document.getElementById('form-fornecedor');
+const elementoMensagem = document.getElementById('mensagem');
+const lista = document.getElementById('lista-fornecedores');
+const botaoSalvar = document.getElementById('btn-salvar');
+const botaoCancelar = document.getElementById('btn-cancelar');
+const tituloFormulario = document.getElementById('titulo-formulario');
+
+const campos = {
+    nome: document.getElementById('nome'),
+    cnpj: document.getElementById('cnpj'),
+    telefone: document.getElementById('telefone'),
+    email: document.getElementById('email'),
+    endereco: document.getElementById('endereco'),
+    contato: document.getElementById('contato')
+};
+
+let fornecedores = [];
+let fornecedorEmEdicao = null;
+
+function mostrarMensagem(texto, erro = false) {
+    elementoMensagem.textContent = texto;
+    elementoMensagem.style.color = erro ? '#c62828' : '#218838';
+}
+
+function escaparHTML(valor) {
+    return String(valor ?? '').replace(/[&<>"']/g, caractere => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    })[caractere]);
+}
+
+async function requisicaoAPI(url, opcoes = {}) {
+    const cabecalhos = {...(opcoes.headers || {})};
+
+    if (opcoes.body) {
+        cabecalhos['Content-Type'] = 'application/json';
+    }
+
+    const resposta = await fetch(API_BASE_URL + url, {
+        ...opcoes,
+        headers: cabecalhos
+    });
+
+    if (!resposta.ok) {
+        let detalhe = 'Erro na comunicação com a API.';
+
+        try {
+            const dados = await resposta.json();
+            detalhe = dados.detail || detalhe;
+        } catch (erro) {}
+
+        throw new Error(
+            typeof detalhe === 'string'
+                ? detalhe
+                : JSON.stringify(detalhe)
+        );
+    }
+
+    if (resposta.status === 204) return null;
+
+    return resposta.json();
+}
+
+function limparFormulario() {
+    formulario.reset();
+    fornecedorEmEdicao = null;
+    botaoSalvar.textContent = 'Cadastrar fornecedor';
+    botaoCancelar.hidden = true;
+    tituloFormulario.textContent = 'Novo fornecedor';
+}
+
+function preencherFormulario(fornecedor) {
+    campos.nome.value = fornecedor.nome || '';
+    campos.cnpj.value = fornecedor.cnpj || '';
+    campos.telefone.value = fornecedor.telefone || '';
+    campos.email.value = fornecedor.email || '';
+    campos.endereco.value = fornecedor.endereco || '';
+    campos.contato.value = fornecedor.contato || '';
+}
+
+async function listarFornecedores() {
+    lista.innerHTML = '<p>Carregando fornecedores...</p>';
+
+    try {
+        fornecedores = await requisicaoAPI('/api/fornecedores/');
+
+        if (!Array.isArray(fornecedores) || fornecedores.length === 0) {
+            lista.innerHTML = '<p class="vazio">Nenhum fornecedor cadastrado.</p>';
+            return;
+        }
+
+        lista.innerHTML = `
+            <div style="overflow-x:auto">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Nome</th>
+                            <th>CNPJ</th>
+                            <th>Telefone</th>
+                            <th>E-mail</th>
+                            <th>Endereço</th>
+                            <th>Contato</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${fornecedores.map(f => `
+                            <tr>
+                                <td>${escaparHTML(f.id)}</td>
+                                <td>${escaparHTML(f.nome)}</td>
+                                <td>${escaparHTML(f.cnpj || '-')}</td>
+                                <td>${escaparHTML(f.telefone || '-')}</td>
+                                <td>${escaparHTML(f.email || '-')}</td>
+                                <td>${escaparHTML(f.endereco || '-')}</td>
+                                <td>${escaparHTML(f.contato || '-')}</td>
+                                <td>
+                                    <button type="button"
+                                        class="btn btn-secundario btn-pequeno btn-editar"
+                                        data-id="${escaparHTML(f.id)}">
+                                        Editar
+                                    </button>
+
+                                    <button type="button"
+                                        class="btn btn-perigo btn-pequeno btn-excluir"
+                                        data-id="${escaparHTML(f.id)}">
+                                        Excluir
+                                    </button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    } catch (erro) {
+        lista.innerHTML = '<p class="vazio">Não foi possível carregar os fornecedores.</p>';
+        mostrarMensagem(erro.message, true);
+    }
+}
+
+formulario.addEventListener('submit', async function(evento) {
+    evento.preventDefault();
+
+    const dados = {
+        nome: campos.nome.value.trim(),
+        cnpj: campos.cnpj.value.trim() || null,
+        telefone: campos.telefone.value.trim() || null,
+        email: campos.email.value.trim() || null,
+        endereco: campos.endereco.value.trim() || null,
+        contato: campos.contato.value.trim() || null
+    };
+
+    if (!dados.nome) {
+        mostrarMensagem('Informe o nome do fornecedor.', true);
+        return;
+    }
+
+    botaoSalvar.disabled = true;
+
+    try {
+        if (fornecedorEmEdicao !== null) {
+            await requisicaoAPI('/api/fornecedores/' + fornecedorEmEdicao, {
+                method: 'PUT',
+                body: JSON.stringify(dados)
+            });
+
+            mostrarMensagem('Fornecedor atualizado com sucesso!');
+        } else {
+            await requisicaoAPI('/api/fornecedores/', {
+                method: 'POST',
+                body: JSON.stringify(dados)
+            });
+
+            mostrarMensagem('Fornecedor cadastrado com sucesso!');
+        }
+
+        limparFormulario();
+        await listarFornecedores();
+
+    } catch (erro) {
+        mostrarMensagem(erro.message, true);
+    } finally {
+        botaoSalvar.disabled = false;
+    }
+});
+
+botaoCancelar.addEventListener('click', function() {
+    limparFormulario();
+    mostrarMensagem('Edição cancelada.');
+});
+
+lista.addEventListener('click', async function(evento) {
+    const botaoEditar = evento.target.closest('.btn-editar');
+    const botaoExcluir = evento.target.closest('.btn-excluir');
+
+    if (botaoEditar) {
+        const id = Number(botaoEditar.dataset.id);
+        const fornecedor = fornecedores.find(f => Number(f.id) === id);
+
+        if (!fornecedor) return;
+
+        fornecedorEmEdicao = id;
+        preencherFormulario(fornecedor);
+
+        botaoSalvar.textContent = 'Salvar alterações';
+        botaoCancelar.hidden = false;
+        tituloFormulario.textContent = 'Editar fornecedor';
+
+        campos.nome.focus();
+        mostrarMensagem('Editando fornecedor: ' + fornecedor.nome);
+    }
+
+    if (botaoExcluir) {
+        const id = Number(botaoExcluir.dataset.id);
+        const fornecedor = fornecedores.find(f => Number(f.id) === id);
+
+        if (!fornecedor) return;
+
+        if (!confirm('Deseja realmente excluir o fornecedor "' + fornecedor.nome + '"?')) {
+            return;
+        }
+
+        try {
+            await requisicaoAPI('/api/fornecedores/' + id, {
+                method: 'DELETE'
+            });
+
+            if (fornecedorEmEdicao === id) {
+                limparFormulario();
+            }
+
+            mostrarMensagem('Fornecedor excluído com sucesso!');
+            await listarFornecedores();
+
+        } catch (erro) {
+            mostrarMensagem(erro.message, true);
+        }
+    }
+});
+
+listarFornecedores();
+</script>
+
+</body>
+</html>
