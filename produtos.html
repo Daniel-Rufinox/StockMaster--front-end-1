@@ -6,20 +6,116 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StockMaster — Produtos</title>
   <link rel="stylesheet" href="css/style.css">
+
+  <style>
+    .form-edicao {
+      display: none;
+      margin-bottom: 20px;
+    }
+
+    .form-edicao.ativo {
+      display: block;
+    }
+
+    .acoes-produto {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .campos-edicao {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 15px;
+    }
+  </style>
 </head>
 <body>
+
   <div class="conteudo">
     <div class="pagina">
+
       <h1>Produtos</h1>
 
       <div id="mensagem"></div>
 
       <div class="busca">
-        <input type="text" id="campo-busca" placeholder="Buscar produto...">
-        <a class="btn btn-primario" href="produto-novo.html">+ Cadastrar Produto</a>
+        <input
+          type="text"
+          id="campo-busca"
+          placeholder="Buscar produto..."
+        >
+
+        <a class="btn btn-primario" href="produto-novo.html">
+          + Cadastrar Produto
+        </a>
       </div>
 
+      <!-- FORMULÁRIO DE EDIÇÃO -->
+      <div class="cartao form-edicao" id="cartao-edicao">
+
+        <h2>Editar Produto</h2>
+
+        <form id="form-edicao">
+
+          <div class="campos-edicao">
+
+            <div class="campo">
+              <label for="edit-codigo">Código</label>
+              <input type="text" id="edit-codigo" required>
+            </div>
+
+            <div class="campo">
+              <label for="edit-nome">Nome</label>
+              <input type="text" id="edit-nome" required>
+            </div>
+
+            <div class="campo">
+              <label for="edit-categoria">Categoria</label>
+              <input type="text" id="edit-categoria" required>
+            </div>
+
+            <div class="campo">
+              <label for="edit-minimo">Estoque mínimo</label>
+              <input type="number" id="edit-minimo" min="0" required>
+            </div>
+
+            <div class="campo">
+              <label for="edit-preco">Preço</label>
+              <input type="number" id="edit-preco" min="0" step="0.01" required>
+            </div>
+
+            <div class="campo">
+              <label for="edit-fornecedor">Fornecedor</label>
+              <input type="text" id="edit-fornecedor">
+            </div>
+
+            <div class="campo">
+              <label for="edit-validade">Validade</label>
+              <input type="date" id="edit-validade">
+            </div>
+
+          </div>
+
+          <button type="submit" class="btn btn-primario" id="btn-salvar-edicao">
+            Atualizar Produto
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-secundario"
+            id="btn-cancelar-edicao"
+          >
+            Cancelar
+          </button>
+
+        </form>
+      </div>
+
+      <!-- TABELA -->
       <div class="cartao">
+
         <table>
           <thead>
             <tr>
@@ -31,18 +127,25 @@
               <th>Ações</th>
             </tr>
           </thead>
+
           <tbody id="tabela-produtos"></tbody>
         </table>
+
       </div>
+
     </div>
   </div>
 
   <script src="js/app.js"></script>
+
   <script>
     montarLayout();
 
-    var API_PRODUTOS = 'https://stockmaster-backend-984l.onrender.com/api/produtos/';
+    var API_PRODUTOS =
+      'https://stockmaster-backend-984l.onrender.com/api/produtos/';
+
     var produtosCarregados = [];
+    var produtoEditando = null;
 
     function escaparHTML(valor) {
       return String(valor == null ? '' : valor)
@@ -54,15 +157,14 @@
     }
 
     function mostrarErroAPI(erro) {
-      var texto = erro.message || 'Não foi possível realizar a operação.';
-      mensagem(escaparHTML(texto), 'erro');
+      mensagem(escaparHTML(erro.message), 'erro');
     }
 
     async function carregarProdutos() {
       var tabela = document.getElementById('tabela-produtos');
 
       tabela.innerHTML =
-        '<tr><td colspan="6" class="vazio">Carregando produtos...</td></tr>';
+        '<tr><td colspan="6">Carregando produtos...</td></tr>';
 
       try {
         var resposta = await fetch(API_PRODUTOS);
@@ -81,7 +183,7 @@
 
       } catch (erro) {
         tabela.innerHTML =
-          '<tr><td colspan="6" class="vazio">Não foi possível carregar os produtos.</td></tr>';
+          '<tr><td colspan="6">Não foi possível carregar os produtos.</td></tr>';
 
         mostrarErroAPI(erro);
       }
@@ -109,7 +211,9 @@
 
         var quantidade = Number(p.quantidade || 0);
         var minimo = Number(p.minimo || 0);
-        var aviso = quantidade <= minimo ? ' class="alerta-texto"' : '';
+        var aviso = quantidade <= minimo
+          ? ' class="alerta-texto"'
+          : '';
 
         html += '<tr>' +
           '<td>' + escaparHTML(codigo) + '</td>' +
@@ -117,13 +221,132 @@
           '<td>' + escaparHTML(categoria) + '</td>' +
           '<td' + aviso + '>' + quantidade + '</td>' +
           '<td>' + moeda(p.preco || 0) + '</td>' +
-          '<td><button class="btn btn-perigo btn-pequeno" data-excluir="' +
-          Number(p.id) + '">Excluir</button></td>' +
+          '<td><div class="acoes-produto">' +
+
+          '<button class="btn btn-pequeno" data-editar="' +
+          Number(p.id) + '">Editar</button>' +
+
+          '<button class="btn btn-perigo btn-pequeno" data-excluir="' +
+          Number(p.id) + '">Excluir</button>' +
+
+          '</div></td>' +
           '</tr>';
       }
 
       document.getElementById('tabela-produtos').innerHTML =
-        html || '<tr><td colspan="6" class="vazio">Nenhum produto encontrado.</td></tr>';
+        html || '<tr><td colspan="6">Nenhum produto encontrado.</td></tr>';
+    }
+
+    function abrirEdicao(id) {
+      var produto = produtosCarregados.find(function(p) {
+        return Number(p.id) === Number(id);
+      });
+
+      if (!produto) return;
+
+      produtoEditando = produto.id;
+
+      document.getElementById('edit-codigo').value = produto.codigo || '';
+      document.getElementById('edit-nome').value = produto.nome || '';
+      document.getElementById('edit-categoria').value = produto.categoria || '';
+      document.getElementById('edit-minimo').value = produto.minimo ?? 0;
+      document.getElementById('edit-preco').value = produto.preco ?? 0;
+      document.getElementById('edit-fornecedor').value = produto.fornecedor || '';
+      document.getElementById('edit-validade').value = produto.validade || '';
+
+      document.getElementById('cartao-edicao').classList.add('ativo');
+
+      window.scrollTo({
+        top: 0,
+        behavior: 'smooth'
+      });
+    }
+
+    function cancelarEdicao() {
+      produtoEditando = null;
+
+      document.getElementById('form-edicao').reset();
+
+      document.getElementById('cartao-edicao')
+        .classList.remove('ativo');
+
+      document.getElementById('btn-salvar-edicao').disabled = false;
+      document.getElementById('btn-salvar-edicao').textContent =
+        'Atualizar Produto';
+    }
+
+    async function atualizarProduto(e) {
+      e.preventDefault();
+
+      if (produtoEditando === null) return;
+
+      var produtoOriginal = produtosCarregados.find(function(p) {
+        return Number(p.id) === Number(produtoEditando);
+      });
+
+      if (!produtoOriginal) {
+        mensagem('Produto não encontrado.', 'erro');
+        return;
+      }
+
+      var dados = {
+        codigo: document.getElementById('edit-codigo').value.trim(),
+        nome: document.getElementById('edit-nome').value.trim(),
+        categoria: document.getElementById('edit-categoria').value.trim(),
+        quantidade: Number(produtoOriginal.quantidade),
+        minimo: Number(document.getElementById('edit-minimo').value),
+        preco: Number(document.getElementById('edit-preco').value),
+        fornecedor: document.getElementById('edit-fornecedor').value.trim() || null,
+        validade: document.getElementById('edit-validade').value || null
+      };
+
+      if (!dados.codigo || !dados.nome || !dados.categoria) {
+        mensagem('Preencha os campos obrigatórios.', 'erro');
+        return;
+      }
+
+      var botao = document.getElementById('btn-salvar-edicao');
+
+      botao.disabled = true;
+      botao.textContent = 'Atualizando...';
+
+      try {
+        var resposta = await fetch(
+          API_PRODUTOS + encodeURIComponent(produtoEditando),
+          {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(dados)
+          }
+        );
+
+        var resultado = {};
+
+        try {
+          resultado = await resposta.json();
+        } catch (erro) {}
+
+        if (!resposta.ok) {
+          throw new Error(
+            resultado.detail ||
+            'Não foi possível atualizar o produto. Código: ' + resposta.status
+          );
+        }
+
+        cancelarEdicao();
+
+        mensagem('Produto atualizado com sucesso!', 'ok');
+
+        await carregarProdutos();
+
+      } catch (erro) {
+        mostrarErroAPI(erro);
+
+        botao.disabled = false;
+        botao.textContent = 'Atualizar Produto';
+      }
     }
 
     async function excluir(id) {
@@ -132,15 +355,18 @@
       }
 
       try {
-        var resposta = await fetch(API_PRODUTOS + encodeURIComponent(id), {
-          method: 'DELETE'
-        });
+        var resposta = await fetch(
+          API_PRODUTOS + encodeURIComponent(id),
+          {
+            method: 'DELETE'
+          }
+        );
 
         var resultado = {};
 
         try {
           resultado = await resposta.json();
-        } catch (e) {}
+        } catch (erro) {}
 
         if (!resposta.ok) {
           throw new Error(
@@ -158,19 +384,36 @@
       }
     }
 
-    document.getElementById('campo-busca').addEventListener('input', function () {
-      listar(this.value);
-    });
+    document.getElementById('campo-busca')
+      .addEventListener('input', function() {
+        listar(this.value);
+      });
 
-    document.getElementById('tabela-produtos').addEventListener('click', function (evento) {
-      var botao = evento.target.closest('[data-excluir]');
+    document.getElementById('tabela-produtos')
+      .addEventListener('click', function(evento) {
 
-      if (!botao) return;
+        var botaoEditar = evento.target.closest('[data-editar]');
 
-      excluir(Number(botao.getAttribute('data-excluir')));
-    });
+        if (botaoEditar) {
+          abrirEdicao(Number(botaoEditar.getAttribute('data-editar')));
+          return;
+        }
+
+        var botaoExcluir = evento.target.closest('[data-excluir]');
+
+        if (botaoExcluir) {
+          excluir(Number(botaoExcluir.getAttribute('data-excluir')));
+        }
+      });
+
+    document.getElementById('form-edicao')
+      .addEventListener('submit', atualizarProduto);
+
+    document.getElementById('btn-cancelar-edicao')
+      .addEventListener('click', cancelarEdicao);
 
     carregarProdutos();
   </script>
+
 </body>
 </html>
