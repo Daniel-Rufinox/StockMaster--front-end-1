@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -17,30 +18,67 @@
       <form id="form-login">
         <div class="campo">
           <label for="usuario">Usuário</label>
-          <input type="text" id="usuario" placeholder="Usuário" required>
+          <input
+            type="text"
+            id="usuario"
+            placeholder="Usuário"
+            autocomplete="username"
+            required
+          >
         </div>
+
         <div class="campo">
           <label for="senha">Senha</label>
-          <input type="password" id="senha" placeholder="Senha" required>
+          <input
+            type="password"
+            id="senha"
+            placeholder="Senha"
+            autocomplete="current-password"
+            required
+          >
         </div>
-        <button type="submit" class="btn btn-primario btn-bloco">Entrar</button>
-      </form>
 
-      <p class="rodape">Acesso de teste: admin / 123456</p>
+        <button
+          type="submit"
+          id="botao-entrar"
+          class="btn btn-primario btn-bloco"
+        >
+          Entrar
+        </button>
+      </form>
     </div>
   </main>
 
   <script src="js/app.js"></script>
+
   <script>
-    DB.ler();
-    document.getElementById('form-login').onsubmit = function (e) {
+    document.getElementById('form-login').onsubmit = async function (e) {
       e.preventDefault();
+
       var usuario = document.getElementById('usuario').value.trim();
       var senha = document.getElementById('senha').value;
-      if (Auth.entrar(usuario, senha)) {
+      var botao = document.getElementById('botao-entrar');
+      var area = document.getElementById('mensagem');
+
+      botao.disabled = true;
+      botao.textContent = 'Entrando...';
+      area.innerHTML = '';
+
+      try {
+        await Auth.entrar(usuario, senha);
+
         window.location.href = 'dashboard.html';
-      } else {
-        mensagem('Usuário ou senha inválidos.', 'erro');
+
+      } catch (erro) {
+        var aviso = document.createElement('div');
+
+        aviso.className = 'mensagem mensagem-erro';
+        aviso.textContent = erro.message;
+
+        area.appendChild(aviso);
+
+        botao.disabled = false;
+        botao.textContent = 'Entrar';
       }
     };
   </script>
