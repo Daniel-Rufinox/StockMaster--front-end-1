@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -11,14 +12,24 @@
     <div class="pagina">
       <h1>Alertas</h1>
 
+      <div id="mensagem"></div>
+
       <div class="cartao">
         <h2>&#9888; Estoque Mínimo</h2>
-        <table><tbody id="tabela-minimo"></tbody></table>
+        <table>
+          <tbody id="tabela-minimo">
+            <tr><td class="vazio">Carregando alertas...</td></tr>
+          </tbody>
+        </table>
       </div>
 
       <div class="cartao">
         <h2>&#9888; Validade Próxima</h2>
-        <table><tbody id="tabela-validade"></tbody></table>
+        <table>
+          <tbody id="tabela-validade">
+            <tr><td class="vazio">Carregando alertas...</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -26,30 +37,111 @@
   <script src="js/app.js"></script>
   <script>
     montarLayout();
-    var dados = DB.ler();
 
-    var htmlMinimo = '';
-    var htmlValidade = '';
+    var API_BASE_URL = 'https://stockmaster-backend-984l.onrender.com';
 
-    for (var i = 0; i < dados.produtos.length; i++) {
-      var p = dados.produtos[i];
+    function escaparHTML(valor) {
+      return String(valor == null ? '' : valor)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
 
-      if (Number(p.quantidade) <= Number(p.minimo)) {
-        htmlMinimo += '<tr><td>' + p.nome + '</td>' +
-          '<td class="alerta-texto">Estoque: ' + p.quantidade + ' | Mínimo: ' + p.minimo + '</td></tr>';
+    function diasAte(validade) {
+      if (!validade) return null;
+
+      var partes = String(validade).split('-');
+
+      if (partes.length !== 3) return null;
+
+      var ano = Number(partes[0]);
+      var mes = Number(partes[1]);
+      var dia = Number(partes[2]);
+
+      var dataValidade = new Date(Date.UTC(ano, mes - 1, dia));
+
+      if (
+        dataValidade.getUTCFullYear() !== ano ||
+        dataValidade.getUTCMonth() !== mes - 1 ||
+        dataValidade.getUTCDate() !== dia
+      ) {
+        return null;
       }
 
-      var dias = diasAte(p.validade);
-      if (dias !== null && dias <= 30) {
-        var texto = dias < 0 ? 'Vencido há ' + Math.abs(dias) + ' dias' : 'Vence em ' + dias + ' dias';
-        htmlValidade += '<tr><td>' + p.nome + '</td><td class="alerta-texto">' + texto + '</td></tr>';
+      var hoje = new Date();
+      var hojeUTC = Date.UTC(
+        hoje.getFullYear(),
+        hoje.getMonth(),
+        hoje.getDate()
+      );
+
+      return Math.floor(
+        (dataValidade.getTime() - hojeUTC) / 86400000
+      );
+    }
+
+    async function carregarAlertas() {
+      try {
+        var resposta = await fetch(API_BASE_URL + '/api/produtos/');
+
+        if (!resposta.ok) {
+          throw new Error('Não foi possível carregar os produtos.');
+        }
+
+        var produtos = await resposta.json();
+
+        var htmlMinimo = '';
+        var htmlValidade = '';
+
+        produtos.forEach(function(p) {
+          if (Number(p.quantidade) <= Number(p.minimo)) {
+            htmlMinimo +=
+              '<tr><td>' + escaparHTML(p.nome) + '</td>' +
+              '<td class="alerta-texto">Estoque: ' +
+              escaparHTML(p.quantidade) +
+              ' | Mínimo: ' + escaparHTML(p.minimo) +
+              '</td></tr>';
+          }
+
+          var dias = diasAte(p.validade);
+
+          if (dias !== null && dias <= 30) {
+            var texto = dias < 0
+              ? 'Vencido há ' + Math.abs(dias) + ' dias'
+              : dias === 0
+                ? 'Vence hoje'
+                : 'Vence em ' + dias + ' dias';
+
+            htmlValidade +=
+              '<tr><td>' + escaparHTML(p.nome) + '</td>' +
+              '<td class="alerta-texto">' + texto + '</td></tr>';
+          }
+        });
+
+        document.getElementById('tabela-minimo').innerHTML =
+          htmlMinimo ||
+          '<tr><td class="vazio">Nenhum produto abaixo do estoque mínimo.</td></tr>';
+
+        document.getElementById('tabela-validade').innerHTML =
+          htmlValidade ||
+          '<tr><td class="vazio">Nenhum produto com validade próxima.</td></tr>';
+
+      } catch (erro) {
+        var mensagem = document.getElementById('mensagem');
+        mensagem.textContent = erro.message;
+        mensagem.className = 'mensagem erro';
+
+        document.getElementById('tabela-minimo').innerHTML =
+          '<tr><td class="vazio">Erro ao carregar alertas.</td></tr>';
+
+        document.getElementById('tabela-validade').innerHTML =
+          '<tr><td class="vazio">Erro ao carregar alertas.</td></tr>';
       }
     }
 
-    document.getElementById('tabela-minimo').innerHTML =
-      htmlMinimo || '<tr><td class="vazio">Nenhum produto abaixo do estoque mínimo.</td></tr>';
-    document.getElementById('tabela-validade').innerHTML =
-      htmlValidade || '<tr><td class="vazio">Nenhum produto com validade próxima.</td></tr>';
+    carregarAlertas();
   </script>
 </body>
 </html>
