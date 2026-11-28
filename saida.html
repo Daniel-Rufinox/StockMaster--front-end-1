@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -18,7 +19,9 @@
           <div class="linha">
             <div class="campo">
               <label for="produto">Produto</label>
-              <select id="produto" required></select>
+              <select id="produto" required>
+                <option value="">Carregando produtos...</option>
+              </select>
             </div>
             <div class="campo">
               <label for="quantidade">Quantidade</label>
@@ -46,7 +49,9 @@
             <textarea id="observacao"></textarea>
           </div>
 
-          <button type="submit" class="btn btn-primario">Registrar Saída</button>
+          <button type="submit" class="btn btn-primario" id="btn-registrar">
+            Registrar Saída
+          </button>
         </form>
       </div>
     </div>
@@ -56,40 +61,113 @@
   <script>
     montarLayout();
 
+    var API_BASE_URL = 'https://stockmaster-backend-984l.onrender.com';
+
     var selectProduto = document.getElementById('produto');
-    preencherSelectProdutos(selectProduto);
-    document.getElementById('data').value = new Date().toISOString().slice(0, 10);
+    var formulario = document.getElementById('form-saida');
+    var botao = document.getElementById('btn-registrar');
 
-    document.getElementById('form-saida').onsubmit = function (e) {
+    function mostrarMensagem(texto, tipo) {
+      var elemento = document.getElementById('mensagem');
+      elemento.textContent = texto;
+      elemento.className = tipo === 'erro' ? 'mensagem erro' : 'mensagem sucesso';
+    }
+
+    async function carregarProdutos() {
+      selectProduto.innerHTML = '<option value="">Carregando produtos...</option>';
+
+      try {
+        var resposta = await fetch(API_BASE_URL + '/api/produtos/');
+
+        if (!resposta.ok) {
+          throw new Error('Não foi possível carregar os produtos.');
+        }
+
+        var produtos = await resposta.json();
+
+        selectProduto.innerHTML = '<option value="">Selecione o produto</option>';
+
+        produtos.forEach(function(produto) {
+          var opcao = document.createElement('option');
+          opcao.value = produto.id;
+          opcao.textContent = produto.nome + ' (estoque: ' + produto.quantidade + ')';
+          selectProduto.appendChild(opcao);
+        });
+
+        if (produtos.length === 0) {
+          selectProduto.innerHTML = '<option value="">Nenhum produto cadastrado</option>';
+        }
+
+      } catch (erro) {
+        selectProduto.innerHTML = '<option value="">Erro ao carregar produtos</option>';
+        mostrarMensagem(erro.message, 'erro');
+      }
+    }
+
+    document.getElementById('data').value =
+      new Date().toISOString().slice(0, 10);
+
+    formulario.onsubmit = async function(e) {
       e.preventDefault();
-      var dados = DB.ler();
-      var produto = produtoPorId(dados, selectProduto.value);
-      if (!produto) { mensagem('Selecione um produto.', 'erro'); return; }
 
+      var produtoId = Number(selectProduto.value);
       var quantidade = Number(document.getElementById('quantidade').value);
-      if (quantidade > Number(produto.quantidade)) {
-        mensagem('Estoque insuficiente. Disponível: ' + produto.quantidade + ' unidades.', 'erro');
+      var motivo = document.getElementById('motivo').value;
+      var observacao = document.getElementById('observacao').value.trim();
+
+      if (!produtoId) {
+        mostrarMensagem('Selecione um produto.', 'erro');
         return;
       }
 
-      produto.quantidade = Number(produto.quantidade) - quantidade;
+      if (!Number.isInteger(quantidade) || quantidade <= 0) {
+        mostrarMensagem('Informe uma quantidade válida.', 'erro');
+        return;
+      }
 
-      dados.movimentacoes.push({
-        id: DB.proximoId(dados.movimentacoes),
-        produtoId: produto.id,
-        tipo: 'saida',
-        quantidade: quantidade,
-        data: document.getElementById('data').value,
-        motivo: document.getElementById('motivo').value,
-        observacao: document.getElementById('observacao').value.trim()
-      });
+      botao.disabled = true;
+      botao.textContent = 'Registrando...';
 
-      DB.salvar(dados);
-      this.reset();
-      document.getElementById('data').value = new Date().toISOString().slice(0, 10);
-      preencherSelectProdutos(selectProduto);
-      mensagem('Saída registrada com sucesso!', 'ok');
+      try {
+        var resposta = await fetch(API_BASE_URL + '/api/movimentacoes/saida', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            produto_id: produtoId,
+            quantidade: quantidade,
+            motivo: motivo,
+            observacao: observacao || null
+          })
+        });
+
+        var resultado = await resposta.json();
+
+        if (!resposta.ok) {
+          throw new Error(
+            resultado.detail || 'Não foi possível registrar a saída.'
+          );
+        }
+
+        formulario.reset();
+
+        document.getElementById('data').value =
+          new Date().toISOString().slice(0, 10);
+
+        await carregarProdutos();
+
+        mostrarMensagem('Saída registrada com sucesso!', 'ok');
+
+      } catch (erro) {
+        mostrarMensagem(erro.message, 'erro');
+      } finally {
+        botao.disabled = false;
+        botao.textContent = 'Registrar Saída';
+      }
     };
+
+    carregarProdutos();
   </script>
 </body>
 </html>
