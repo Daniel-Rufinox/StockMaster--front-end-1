@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -10,6 +11,8 @@
   <div class="conteudo">
     <div class="pagina">
       <h1>Consulta de Produtos</h1>
+
+      <div id="mensagem"></div>
 
       <form class="busca" id="form-busca">
         <input type="text" id="campo-busca" placeholder="Buscar por nome ou código...">
@@ -28,7 +31,11 @@
               <th>Fornecedor</th>
             </tr>
           </thead>
-          <tbody id="tabela-consulta"></tbody>
+          <tbody id="tabela-consulta">
+            <tr>
+              <td colspan="6" class="vazio">Carregando produtos...</td>
+            </tr>
+          </tbody>
         </table>
       </div>
     </div>
@@ -38,32 +45,86 @@
   <script>
     montarLayout();
 
-    function buscar(termo) {
-      var dados = DB.ler();
-      termo = (termo || '').toLowerCase();
-      var html = '';
-      for (var i = 0; i < dados.produtos.length; i++) {
-        var p = dados.produtos[i];
-        if (termo && p.nome.toLowerCase().indexOf(termo) === -1 && p.codigo.indexOf(termo) === -1) continue;
-        html += '<tr>' +
-          '<td>' + p.codigo + '</td>' +
-          '<td>' + p.nome + '</td>' +
-          '<td>' + p.categoria + '</td>' +
-          '<td>' + p.quantidade + '</td>' +
-          '<td>' + moeda(p.preco) + '</td>' +
-          '<td>' + (p.fornecedor || '-') + '</td>' +
-          '</tr>';
+    var API_BASE_URL = 'https://stockmaster-backend-984l.onrender.com';
+    var produtos = [];
+
+    function escaparHTML(valor) {
+      return String(valor == null ? '' : valor)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function formatarMoeda(valor) {
+      return Number(valor || 0).toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL'
+      });
+    }
+
+    async function carregarProdutos() {
+      var tabela = document.getElementById('tabela-consulta');
+
+      tabela.innerHTML =
+        '<tr><td colspan="6" class="vazio">Carregando produtos...</td></tr>';
+
+      try {
+        var resposta = await fetch(API_BASE_URL + '/api/produtos/');
+
+        if (!resposta.ok) {
+          throw new Error('Não foi possível carregar os produtos.');
+        }
+
+        produtos = await resposta.json();
+        buscar(document.getElementById('campo-busca').value);
+
+      } catch (erro) {
+        tabela.innerHTML =
+          '<tr><td colspan="6" class="vazio">Erro ao carregar produtos.</td></tr>';
+
+        var mensagem = document.getElementById('mensagem');
+        mensagem.textContent = erro.message;
+        mensagem.className = 'mensagem erro';
       }
+    }
+
+    function buscar(termo) {
+      termo = String(termo || '').trim().toLowerCase();
+
+      var html = '';
+
+      var encontrados = produtos.filter(function(p) {
+        var nome = String(p.nome || '').toLowerCase();
+        var codigo = String(p.codigo || '').toLowerCase();
+
+        return !termo ||
+          nome.indexOf(termo) !== -1 ||
+          codigo.indexOf(termo) !== -1;
+      });
+
+      encontrados.forEach(function(p) {
+        html += '<tr>' +
+          '<td>' + escaparHTML(p.codigo) + '</td>' +
+          '<td>' + escaparHTML(p.nome) + '</td>' +
+          '<td>' + escaparHTML(p.categoria) + '</td>' +
+          '<td>' + escaparHTML(p.quantidade) + '</td>' +
+          '<td>' + escaparHTML(formatarMoeda(p.preco)) + '</td>' +
+          '<td>' + escaparHTML(p.fornecedor || '-') + '</td>' +
+          '</tr>';
+      });
+
       document.getElementById('tabela-consulta').innerHTML =
         html || '<tr><td colspan="6" class="vazio">Nenhum produto encontrado.</td></tr>';
     }
 
-    document.getElementById('form-busca').onsubmit = function (e) {
+    document.getElementById('form-busca').onsubmit = function(e) {
       e.preventDefault();
       buscar(document.getElementById('campo-busca').value);
     };
 
-    buscar('');
+    carregarProdutos();
   </script>
 </body>
 </html>
