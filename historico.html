@@ -158,6 +158,10 @@ function mostrarMovimentacoes() {
     return correspondeBusca && correspondeTipo;
   });
 
+  // Atualiza o contador conforme os filtros aplicados
+  mensagemHistorico.textContent =
+    `${filtradas.length} movimentação(ões) encontrada(s).`;
+
   if (filtradas.length === 0) {
     lista.innerHTML = `
       <tr>
@@ -169,7 +173,9 @@ function mostrarMovimentacoes() {
 
   lista.innerHTML = filtradas.map(m => {
     const tipo = String(m.tipo ?? '').toLowerCase();
-    const classeTipo = tipo === 'entrada' ? 'tipo-entrada' : 'tipo-saida';
+    const classeTipo = tipo === 'entrada'
+      ? 'tipo-entrada'
+      : 'tipo-saida';
 
     return `
       <tr>
@@ -188,6 +194,12 @@ function mostrarMovimentacoes() {
 async function carregarMovimentacoes() {
   mensagemHistorico.textContent = 'Carregando movimentações...';
 
+  lista.innerHTML = `
+    <tr>
+      <td colspan="7">Carregando...</td>
+    </tr>
+  `;
+
   try {
     const resposta = await fetch(`${API_BASE_URL}/api/movimentacoes/`);
 
@@ -198,9 +210,6 @@ async function carregarMovimentacoes() {
     const dados = await resposta.json();
 
     movimentacoes = Array.isArray(dados) ? dados : [];
-
-    mensagemHistorico.textContent =
-      `${movimentacoes.length} movimentação(ões) encontrada(s).`;
 
     mostrarMovimentacoes();
 
@@ -218,6 +227,7 @@ async function carregarMovimentacoes() {
 
 busca.addEventListener('input', mostrarMovimentacoes);
 filtroTipo.addEventListener('change', mostrarMovimentacoes);
+
 document.getElementById('btn-atualizar')
   .addEventListener('click', carregarMovimentacoes);
 
