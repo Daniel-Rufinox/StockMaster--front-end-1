@@ -46,6 +46,15 @@
           Entrar
         </button>
       </form>
+
+      <div class="rodape" style="margin-top:20px; padding:12px; background:#f1f4f9; border-radius:8px;">
+        <strong>Credenciais para avaliação do projeto</strong>
+        <p>Perfil: Administrador</p>
+        <p>Usuário: <strong>teste_admin</strong></p>
+        <p>Senha: <strong>Teste123456</strong></p>
+        <small>Utilize esses dados para acessar e testar o StockMaster.</small>
+      </div>
+
     </div>
   </main>
 
@@ -66,15 +75,12 @@
 
       try {
         await Auth.entrar(usuario, senha);
-
         window.location.href = 'dashboard.html';
 
       } catch (erro) {
         var aviso = document.createElement('div');
-
         aviso.className = 'mensagem mensagem-erro';
         aviso.textContent = erro.message;
-
         area.appendChild(aviso);
 
         botao.disabled = false;
