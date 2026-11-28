@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -14,23 +15,27 @@
       <div id="mensagem"></div>
 
       <div class="cartao">
-        <h2>Novo Usuário</h2>
+        <h2 id="titulo-formulario">Novo Usuário</h2>
+
         <form id="form-usuario">
           <div class="linha">
             <div class="campo">
               <label for="nome">Nome</label>
               <input type="text" id="nome" required>
             </div>
+
             <div class="campo">
               <label for="usuario">Usuário</label>
               <input type="text" id="usuario" required>
             </div>
           </div>
+
           <div class="linha">
             <div class="campo">
               <label for="senha">Senha</label>
               <input type="password" id="senha" required>
             </div>
+
             <div class="campo">
               <label for="perfil">Perfil</label>
               <select id="perfil">
@@ -39,16 +44,31 @@
               </select>
             </div>
           </div>
-          <button type="submit" class="btn btn-primario">Salvar</button>
+
+          <button type="submit" class="btn btn-primario" id="botao-salvar">
+            Salvar
+          </button>
+
+          <button type="button" class="btn" id="botao-cancelar"
+                  style="display:none" onclick="cancelarEdicao()">
+            Cancelar
+          </button>
         </form>
       </div>
 
       <div class="cartao">
         <h2>Usuários Cadastrados</h2>
+
         <table>
           <thead>
-            <tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th>Ações</th></tr>
+            <tr>
+              <th>Nome</th>
+              <th>Usuário</th>
+              <th>Perfil</th>
+              <th>Ações</th>
+            </tr>
           </thead>
+
           <tbody id="tabela-usuarios"></tbody>
         </table>
       </div>
@@ -56,56 +76,241 @@
   </div>
 
   <script src="js/app.js"></script>
+
   <script>
     montarLayout();
 
-    function listar() {
-      var dados = DB.ler();
-      var html = '';
-      for (var i = 0; i < dados.usuarios.length; i++) {
-        var u = dados.usuarios[i];
-        html += '<tr><td>' + u.nome + '</td><td>' + u.usuario + '</td><td>' + u.perfil + '</td>' +
-          '<td><button class="btn btn-perigo btn-pequeno" onclick="excluir(' + u.id + ')">Excluir</button></td></tr>';
-      }
-      document.getElementById('tabela-usuarios').innerHTML = html;
+    const API = 'https://stockmaster-backend-984l.onrender.com/api/usuarios';
+
+    let usuarios = [];
+    let usuarioEditando = null;
+
+    const formulario = document.getElementById('form-usuario');
+    const campoNome = document.getElementById('nome');
+    const campoUsuario = document.getElementById('usuario');
+    const campoSenha = document.getElementById('senha');
+    const campoPerfil = document.getElementById('perfil');
+    const tabela = document.getElementById('tabela-usuarios');
+
+    function mostrarMensagem(texto, tipo) {
+      const elemento = document.getElementById('mensagem');
+
+      elemento.textContent = texto;
+      elemento.className = tipo;
     }
 
-    function excluir(id) {
-      var dados = DB.ler();
-      if (dados.usuarios.length === 1) {
-        mensagem('É necessário manter pelo menos um usuário.', 'erro');
-        return;
-      }
-      dados.usuarios = dados.usuarios.filter(function (u) { return u.id !== id; });
-      DB.salvar(dados);
-      mensagem('Usuário excluído.', 'ok');
-      listar();
-    }
-
-    document.getElementById('form-usuario').onsubmit = function (e) {
-      e.preventDefault();
-      var dados = DB.ler();
-      var login = document.getElementById('usuario').value.trim();
-
-      for (var i = 0; i < dados.usuarios.length; i++) {
-        if (dados.usuarios[i].usuario === login) {
-          mensagem('Já existe um usuário com esse login.', 'erro');
-          return;
+    async function requisicao(url, opcoes = {}) {
+      const resposta = await fetch(url, {
+        ...opcoes,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(opcoes.headers || {})
         }
-      }
-
-      dados.usuarios.push({
-        id: DB.proximoId(dados.usuarios),
-        nome: document.getElementById('nome').value.trim(),
-        usuario: login,
-        senha: document.getElementById('senha').value,
-        perfil: document.getElementById('perfil').value
       });
 
-      DB.salvar(dados);
-      this.reset();
-      mensagem('Usuário cadastrado com sucesso!', 'ok');
-      listar();
+      let dados = {};
+
+      try {
+        dados = await resposta.json();
+      } catch (erro) {
+        dados = {};
+      }
+
+      if (!resposta.ok) {
+        throw new Error(
+          dados.detail || dados.message || 'Não foi possível realizar a operação.'
+        );
+      }
+
+      return dados;
+    }
+
+    async function listar() {
+      tabela.innerHTML = '<tr><td colspan="4">Carregando usuários...</td></tr>';
+
+      try {
+        usuarios = await requisicao(API + '/');
+        tabela.innerHTML = '';
+
+        if (!usuarios.length) {
+          tabela.innerHTML =
+            '<tr><td colspan="4">Nenhum usuário cadastrado.</td></tr>';
+          return;
+        }
+
+        usuarios.forEach(function(u) {
+          const linha = document.createElement('tr');
+
+          const nome = document.createElement('td');
+          nome.textContent = u.nome;
+
+          const usuario = document.createElement('td');
+          usuario.textContent = u.usuario;
+
+          const perfil = document.createElement('td');
+          perfil.textContent = u.perfil;
+
+          const acoes = document.createElement('td');
+
+          const botaoEditar = document.createElement('button');
+          botaoEditar.type = 'button';
+          botaoEditar.className = 'btn btn-pequeno';
+          botaoEditar.textContent = 'Editar';
+          botaoEditar.onclick = function() {
+            editar(u.id);
+          };
+
+          const botaoExcluir = document.createElement('button');
+          botaoExcluir.type = 'button';
+          botaoExcluir.className = 'btn btn-perigo btn-pequeno';
+          botaoExcluir.textContent = 'Excluir';
+          botaoExcluir.onclick = function() {
+            excluir(u.id);
+          };
+
+          acoes.appendChild(botaoEditar);
+          acoes.appendChild(document.createTextNode(' '));
+          acoes.appendChild(botaoExcluir);
+
+          linha.appendChild(nome);
+          linha.appendChild(usuario);
+          linha.appendChild(perfil);
+          linha.appendChild(acoes);
+
+          tabela.appendChild(linha);
+        });
+
+      } catch (erro) {
+        tabela.innerHTML =
+          '<tr><td colspan="4">Erro ao carregar usuários.</td></tr>';
+
+        mostrarMensagem(erro.message, 'erro');
+      }
+    }
+
+    function editar(id) {
+      const usuario = usuarios.find(function(u) {
+        return u.id === id;
+      });
+
+      if (!usuario) return;
+
+      usuarioEditando = id;
+
+      campoNome.value = usuario.nome;
+      campoUsuario.value = usuario.usuario;
+      campoPerfil.value = usuario.perfil;
+
+      campoSenha.value = '';
+      campoSenha.placeholder = 'Digite a nova senha';
+      campoSenha.required = true;
+
+      document.getElementById('titulo-formulario').textContent =
+        'Editar Usuário';
+
+      document.getElementById('botao-salvar').textContent =
+        'Atualizar';
+
+      document.getElementById('botao-cancelar').style.display =
+        'inline-block';
+
+      mostrarMensagem(
+        'Informe uma nova senha para atualizar o usuário.',
+        'ok'
+      );
+
+      window.scrollTo(0, 0);
+    }
+
+    function cancelarEdicao() {
+      usuarioEditando = null;
+      formulario.reset();
+
+      campoSenha.placeholder = '';
+      campoSenha.required = true;
+
+      document.getElementById('titulo-formulario').textContent =
+        'Novo Usuário';
+
+      document.getElementById('botao-salvar').textContent =
+        'Salvar';
+
+      document.getElementById('botao-cancelar').style.display =
+        'none';
+
+      mostrarMensagem('', '');
+    }
+
+    async function excluir(id) {
+      if (usuarios.length === 1) {
+        mostrarMensagem(
+          'É necessário manter pelo menos um usuário.',
+          'erro'
+        );
+        return;
+      }
+
+      if (!confirm('Deseja realmente excluir este usuário?')) {
+        return;
+      }
+
+      try {
+        const resultado = await requisicao(API + '/' + id, {
+          method: 'DELETE'
+        });
+
+        mostrarMensagem(
+          resultado.message || 'Usuário excluído com sucesso!',
+          'ok'
+        );
+
+        await listar();
+
+      } catch (erro) {
+        mostrarMensagem(erro.message, 'erro');
+      }
+    }
+
+    formulario.onsubmit = async function(e) {
+      e.preventDefault();
+
+      const dados = {
+        nome: campoNome.value.trim(),
+        usuario: campoUsuario.value.trim(),
+        senha: campoSenha.value,
+        perfil: campoPerfil.value
+      };
+
+      try {
+        if (usuarioEditando !== null) {
+          await requisicao(API + '/' + usuarioEditando, {
+            method: 'PUT',
+            body: JSON.stringify(dados)
+          });
+
+          mostrarMensagem(
+            'Usuário atualizado com sucesso!',
+            'ok'
+          );
+
+        } else {
+          await requisicao(API + '/', {
+            method: 'POST',
+            body: JSON.stringify(dados)
+          });
+
+          mostrarMensagem(
+            'Usuário cadastrado com sucesso!',
+            'ok'
+          );
+        }
+
+        cancelarEdicao();
+        await listar();
+
+      } catch (erro) {
+        mostrarMensagem(erro.message, 'erro');
+      }
     };
 
     listar();
