@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -53,7 +54,9 @@
           </div>
 
           <div class="acoes">
-            <button type="submit" class="btn btn-primario">Salvar</button>
+            <button type="submit" class="btn btn-primario" id="btn-salvar">
+              Salvar
+            </button>
             <a href="produtos.html" class="btn btn-secundario">Cancelar</a>
           </div>
         </form>
@@ -62,43 +65,182 @@
   </div>
 
   <script src="js/app.js"></script>
+
   <script>
     montarLayout();
 
-    document.getElementById('form-produto').onsubmit = function (e) {
-      e.preventDefault();
-      var dados = DB.ler();
-      var id = DB.proximoId(dados.produtos);
-      var quantidade = Number(document.getElementById('quantidade').value);
+    const API_BASE_URL = 'https://stockmaster-backend-984l.onrender.com';
 
-      dados.produtos.push({
-        id: id,
-        codigo: String(10000 + id).slice(1),
-        nome: document.getElementById('nome').value.trim(),
-        categoria: document.getElementById('categoria').value.trim(),
-        quantidade: quantidade,
-        minimo: Number(document.getElementById('minimo').value),
-        preco: Number(document.getElementById('preco').value),
-        fornecedor: document.getElementById('fornecedor').value.trim(),
-        validade: document.getElementById('validade').value
-      });
+    const formulario = document.getElementById('form-produto');
+    const botaoSalvar = document.getElementById('btn-salvar');
 
-      if (quantidade > 0) {
-        dados.movimentacoes.push({
-          id: DB.proximoId(dados.movimentacoes),
-          produtoId: id,
-          tipo: 'entrada',
-          quantidade: quantidade,
-          data: new Date().toISOString().slice(0, 10),
-          motivo: 'Cadastro inicial',
-          observacao: ''
-        });
+    function mostrarMensagem(texto, erro = false) {
+      mensagem(
+        String(texto).replace(/[&<>"']/g, caractere => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#039;'
+        })[caractere]),
+        erro ? 'erro' : 'ok'
+      );
+    }
+
+    async function requisicaoAPI(url, opcoes = {}) {
+      const cabecalhos = {...(opcoes.headers || {})};
+
+      if (opcoes.body) {
+        cabecalhos['Content-Type'] = 'application/json';
       }
 
-      DB.salvar(dados);
-      this.reset();
-      mensagem('Produto cadastrado com sucesso!', 'ok');
-    };
+      let resposta;
+
+      try {
+        resposta = await fetch(API_BASE_URL + url, {
+          ...opcoes,
+          headers: cabecalhos
+        });
+      } catch (erro) {
+        throw new Error('Não foi possível conectar ao servidor. Verifique sua internet.');
+      }
+
+      let resultado = null;
+
+      try {
+        resultado = await resposta.json();
+      } catch (erro) {}
+
+      if (!resposta.ok) {
+        const detalhe = resultado && resultado.detail
+          ? resultado.detail
+          : 'Erro na comunicação com a API.';
+
+        throw new Error(
+          typeof detalhe === 'string'
+            ? detalhe
+            : JSON.stringify(detalhe)
+        );
+      }
+
+      return resultado;
+    }
+
+    async function gerarCodigoProduto() {
+      const produtos = await requisicaoAPI('/api/produtos/');
+
+      const codigos = new Set(
+        produtos.map(produto => String(produto.codigo))
+      );
+
+      for (let numero = 1; numero <= 9999; numero++) {
+        const codigo = String(numero).padStart(4, '0');
+
+        if (!codigos.has(codigo)) {
+          return codigo;
+        }
+      }
+
+      throw new Error('Não foi possível gerar um novo código de produto.');
+    }
+
+    formulario.addEventListener('submit', async function(evento) {
+      evento.preventDefault();
+
+      if (botaoSalvar.disabled) return;
+
+      const nome = document.getElementById('nome').value.trim();
+      const categoria = document.getElementById('categoria').value.trim();
+      const quantidade = Number(document.getElementById('quantidade').value);
+      const minimo = Number(document.getElementById('minimo').value);
+      const preco = Number(document.getElementById('preco').value);
+      const fornecedor = document.getElementById('fornecedor').value.trim();
+      const validade = document.getElementById('validade').value;
+
+      if (!nome || !categoria) {
+        mostrarMensagem('Preencha o nome e a categoria do produto.', true);
+        return;
+      }
+
+      if (
+        !Number.isInteger(quantidade) ||
+        !Number.isInteger(minimo) ||
+        quantidade < 0 ||
+        minimo < 0 ||
+        !Number.isFinite(preco) ||
+        preco < 0
+      ) {
+        mostrarMensagem('Confira a quantidade, o estoque mínimo e o preço.', true);
+        return;
+      }
+
+      botaoSalvar.disabled = true;
+      botaoSalvar.textContent = 'Salvando...';
+
+      let produtoCriado = null;
+
+      try {
+        const codigo = await gerarCodigoProduto();
+
+        // Primeiro cadastra o produto com estoque zero.
+        // A quantidade inicial será registrada como movimentação.
+        const dadosProduto = {
+          codigo: codigo,
+          nome: nome,
+          categoria: categoria,
+          quantidade: 0,
+          minimo: minimo,
+          preco: preco,
+          fornecedor: fornecedor || null,
+          validade: validade || null
+        };
+
+        produtoCriado = await requisicaoAPI('/api/produtos/', {
+          method: 'POST',
+          body: JSON.stringify(dadosProduto)
+        });
+
+        // Se houver quantidade inicial, registra uma entrada na API.
+        if (quantidade > 0) {
+          try {
+            await requisicaoAPI('/api/movimentacoes/entrada', {
+              method: 'POST',
+              body: JSON.stringify({
+                produto_id: produtoCriado.id,
+                quantidade: quantidade,
+                fornecedor: fornecedor || null,
+                validade: validade || null,
+                observacao: 'Cadastro inicial do produto'
+              })
+            });
+          } catch (erroEntrada) {
+            mostrarMensagem(
+              'O produto foi cadastrado com sucesso, mas a entrada inicial não foi registrada. ' +
+              'O produto ficou com estoque zero. Motivo: ' + erroEntrada.message,
+              true
+            );
+
+            return;
+          }
+        }
+
+        mostrarMensagem(
+          'Produto cadastrado com sucesso! Código: ' + codigo
+        );
+
+        formulario.reset();
+
+        document.getElementById('quantidade').value = 0;
+        document.getElementById('minimo').value = 5;
+
+      } catch (erro) {
+        mostrarMensagem(erro.message, true);
+
+      } finally {
+        botaoSalvar.disabled = false;
+        botaoSalvar.textContent = 'Salvar';
+      }
+    });
   </script>
 </body>
 </html>
