@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -18,7 +19,9 @@
           <div class="linha">
             <div class="campo">
               <label for="produto">Produto</label>
-              <select id="produto" required></select>
+              <select id="produto" required>
+                <option value="">Carregando produtos...</option>
+              </select>
             </div>
             <div class="campo">
               <label for="fornecedor">Fornecedor</label>
@@ -46,51 +49,176 @@
             <textarea id="observacao"></textarea>
           </div>
 
-          <button type="submit" class="btn btn-primario">Registrar Entrada</button>
+          <button type="submit" class="btn btn-primario" id="btn-registrar">
+            Registrar Entrada
+          </button>
         </form>
       </div>
     </div>
   </div>
 
   <script src="js/app.js"></script>
+
   <script>
     montarLayout();
 
-    var selectProduto = document.getElementById('produto');
-    preencherSelectProdutos(selectProduto);
-    document.getElementById('data').value = new Date().toISOString().slice(0, 10);
+    const API_BASE_URL = 'https://stockmaster-backend-984l.onrender.com';
+    const selectProduto = document.getElementById('produto');
+    const formulario = document.getElementById('form-entrada');
+    const botaoRegistrar = document.getElementById('btn-registrar');
 
-    document.getElementById('form-entrada').onsubmit = function (e) {
-      e.preventDefault();
-      var dados = DB.ler();
-      var produto = produtoPorId(dados, selectProduto.value);
-      if (!produto) { mensagem('Selecione um produto.', 'erro'); return; }
+    document.getElementById('data').value =
+      new Date().toISOString().slice(0, 10);
 
-      var quantidade = Number(document.getElementById('quantidade').value);
-      produto.quantidade = Number(produto.quantidade) + quantidade;
+    function mostrarMensagem(texto, erro = false) {
+      const seguro = String(texto).replace(/[&<>"']/g, caractere => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+      })[caractere]);
 
-      var fornecedor = document.getElementById('fornecedor').value.trim();
-      if (fornecedor) produto.fornecedor = fornecedor;
+      mensagem(seguro, erro ? 'erro' : 'ok');
+    }
 
-      var validade = document.getElementById('validade').value;
-      if (validade) produto.validade = validade;
+    async function requisicaoAPI(url, opcoes = {}) {
+      const cabecalhos = {...(opcoes.headers || {})};
 
-      dados.movimentacoes.push({
-        id: DB.proximoId(dados.movimentacoes),
-        produtoId: produto.id,
-        tipo: 'entrada',
-        quantidade: quantidade,
-        data: document.getElementById('data').value,
-        motivo: 'Compra',
-        observacao: document.getElementById('observacao').value.trim()
-      });
+      if (opcoes.body) {
+        cabecalhos['Content-Type'] = 'application/json';
+      }
 
-      DB.salvar(dados);
-      this.reset();
-      document.getElementById('data').value = new Date().toISOString().slice(0, 10);
-      preencherSelectProdutos(selectProduto);
-      mensagem('Entrada registrada com sucesso!', 'ok');
-    };
+      let resposta;
+
+      try {
+        resposta = await fetch(API_BASE_URL + url, {
+          ...opcoes,
+          headers: cabecalhos
+        });
+      } catch (erro) {
+        throw new Error(
+          'Não foi possível conectar ao servidor. Verifique sua internet.'
+        );
+      }
+
+      let resultado = null;
+
+      try {
+        resultado = await resposta.json();
+      } catch (erro) {}
+
+      if (!resposta.ok) {
+        const detalhe = resultado && resultado.detail
+          ? resultado.detail
+          : 'Erro na comunicação com a API.';
+
+        throw new Error(
+          typeof detalhe === 'string'
+            ? detalhe
+            : JSON.stringify(detalhe)
+        );
+      }
+
+      return resultado;
+    }
+
+    async function carregarProdutos() {
+      selectProduto.innerHTML =
+        '<option value="">Carregando produtos...</option>';
+
+      try {
+        const produtos = await requisicaoAPI('/api/produtos/');
+
+        selectProduto.innerHTML =
+          '<option value="">Selecione o produto</option>';
+
+        produtos.forEach(produto => {
+          const opcao = document.createElement('option');
+
+          opcao.value = produto.id;
+          opcao.textContent =
+            produto.nome + ' (estoque: ' + produto.quantidade + ')';
+
+          selectProduto.appendChild(opcao);
+        });
+
+        if (produtos.length === 0) {
+          selectProduto.innerHTML =
+            '<option value="">Nenhum produto cadastrado</option>';
+        }
+
+      } catch (erro) {
+        selectProduto.innerHTML =
+          '<option value="">Erro ao carregar produtos</option>';
+
+        mostrarMensagem(erro.message, true);
+      }
+    }
+
+    formulario.addEventListener('submit', async function(evento) {
+      evento.preventDefault();
+
+      if (botaoRegistrar.disabled) return;
+
+      const produtoId = Number(selectProduto.value);
+      const quantidade = Number(
+        document.getElementById('quantidade').value
+      );
+
+      const fornecedor =
+        document.getElementById('fornecedor').value.trim();
+
+      const validade =
+        document.getElementById('validade').value;
+
+      const observacao =
+        document.getElementById('observacao').value.trim();
+
+      if (!produtoId) {
+        mostrarMensagem('Selecione um produto.', true);
+        return;
+      }
+
+      if (!Number.isInteger(quantidade) || quantidade <= 0) {
+        mostrarMensagem('Informe uma quantidade maior que zero.', true);
+        return;
+      }
+
+      botaoRegistrar.disabled = true;
+      botaoRegistrar.textContent = 'Registrando...';
+
+      try {
+        await requisicaoAPI('/api/movimentacoes/entrada', {
+          method: 'POST',
+          body: JSON.stringify({
+            produto_id: produtoId,
+            quantidade: quantidade,
+            fornecedor: fornecedor || null,
+            validade: validade || null,
+            observacao: observacao || null
+          })
+        });
+
+        mostrarMensagem('Entrada registrada com sucesso!');
+
+        formulario.reset();
+
+        document.getElementById('data').value =
+          new Date().toISOString().slice(0, 10);
+
+        await carregarProdutos();
+
+      } catch (erro) {
+        mostrarMensagem(erro.message, true);
+
+      } finally {
+        botaoRegistrar.disabled = false;
+        botaoRegistrar.textContent = 'Registrar Entrada';
+      }
+    });
+
+    carregarProdutos();
   </script>
 </body>
 </html>
