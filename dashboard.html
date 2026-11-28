@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -10,6 +11,8 @@
   <div class="conteudo">
     <div class="pagina">
       <h1>Dashboard</h1>
+
+      <div id="mensagem"></div>
 
       <div class="grade">
         <div class="cartao indicador">
@@ -40,7 +43,11 @@
               <th>Data</th>
             </tr>
           </thead>
-          <tbody id="tabela-movimentacoes"></tbody>
+          <tbody id="tabela-movimentacoes">
+            <tr>
+              <td colspan="5" class="vazio">Carregando movimentações...</td>
+            </tr>
+          </tbody>
         </table>
       </div>
     </div>
@@ -50,29 +57,104 @@
   <script>
     montarLayout();
 
-    var dados = DB.ler();
-    var itens = 0;
-    for (var i = 0; i < dados.produtos.length; i++) itens += Number(dados.produtos[i].quantidade);
+    var API_BASE_URL = 'https://stockmaster-backend-984l.onrender.com';
 
-    document.getElementById('total-produtos').textContent = dados.produtos.length;
-    document.getElementById('total-itens').textContent = itens;
-
-    var lista = dados.movimentacoes.slice().reverse().slice(0, 8);
-    var html = '';
-    for (var j = 0; j < lista.length; j++) {
-      var m = lista[j];
-      var p = produtoPorId(dados, m.produtoId);
-      if (!p) continue;
-      html += '<tr>' +
-        '<td>' + p.nome + '</td>' +
-        '<td>' + p.categoria + '</td>' +
-        '<td><span class="etiqueta etiqueta-' + m.tipo + '">' + (m.tipo === 'entrada' ? 'Entrada' : 'Saída') + '</span></td>' +
-        '<td>' + m.quantidade + '</td>' +
-        '<td>' + dataBR(m.data) + '</td>' +
-        '</tr>';
+    function escaparHTML(valor) {
+      return String(valor == null ? '' : valor)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
     }
-    document.getElementById('tabela-movimentacoes').innerHTML =
-      html || '<tr><td colspan="5" class="vazio">Nenhuma movimentação registrada.</td></tr>';
+
+    function formatarData(valor) {
+      if (!valor) return '-';
+
+      var data = new Date(valor);
+
+      if (isNaN(data.getTime())) return '-';
+
+      return data.toLocaleString('pt-BR');
+    }
+
+    async function carregarDashboard() {
+      var tabela = document.getElementById('tabela-movimentacoes');
+
+      try {
+        var respostas = await Promise.all([
+          fetch(API_BASE_URL + '/api/produtos/'),
+          fetch(API_BASE_URL + '/api/movimentacoes/')
+        ]);
+
+        if (!respostas[0].ok || !respostas[1].ok) {
+          throw new Error('Não foi possível carregar os dados do Dashboard.');
+        }
+
+        var produtos = await respostas[0].json();
+        var movimentacoes = await respostas[1].json();
+
+        var totalItens = 0;
+
+        produtos.forEach(function(produto) {
+          totalItens += Number(produto.quantidade) || 0;
+        });
+
+        document.getElementById('total-produtos').textContent = produtos.length;
+        document.getElementById('total-itens').textContent = totalItens;
+
+        var produtosPorId = {};
+
+        produtos.forEach(function(produto) {
+          produtosPorId[produto.id] = produto;
+        });
+
+        movimentacoes.sort(function(a, b) {
+          return new Date(b.data) - new Date(a.data);
+        });
+
+        var lista = movimentacoes.slice(0, 8);
+        var html = '';
+
+        lista.forEach(function(movimento) {
+          var produto = produtosPorId[movimento.produto_id];
+
+          var nome = produto
+            ? produto.nome
+            : (movimento.produto_nome || 'Produto não encontrado');
+
+          var categoria = produto ? produto.categoria : '-';
+
+          var tipo = String(movimento.tipo || '').toLowerCase();
+          var tipoTexto = tipo === 'entrada' ? 'Entrada' : 'Saída';
+
+          var classeTipo = tipo === 'entrada' ? 'entrada' : 'saida';
+
+          html += '<tr>' +
+            '<td>' + escaparHTML(nome) + '</td>' +
+            '<td>' + escaparHTML(categoria) + '</td>' +
+            '<td><span class="etiqueta etiqueta-' + classeTipo + '">' +
+              tipoTexto +
+            '</span></td>' +
+            '<td>' + escaparHTML(movimento.quantidade) + '</td>' +
+            '<td>' + escaparHTML(formatarData(movimento.data)) + '</td>' +
+            '</tr>';
+        });
+
+        tabela.innerHTML = html ||
+          '<tr><td colspan="5" class="vazio">Nenhuma movimentação registrada.</td></tr>';
+
+      } catch (erro) {
+        tabela.innerHTML =
+          '<tr><td colspan="5" class="vazio">Erro ao carregar movimentações.</td></tr>';
+
+        var mensagem = document.getElementById('mensagem');
+        mensagem.textContent = erro.message;
+        mensagem.className = 'mensagem erro';
+      }
+    }
+
+    carregarDashboard();
   </script>
 </body>
 </html>
