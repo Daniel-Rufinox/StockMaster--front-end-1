@@ -1,8 +1,9 @@
 
 /* ============================================================
    StockMaster — JavaScript principal
-   Persistência simples com localStorage (projeto front-end)
    ============================================================ */
+
+/* ---------------- Banco local legado ---------------- */
 
 var DB = {
   chave: 'stockmaster',
@@ -61,33 +62,71 @@ var DB = {
   }
 };
 
-/* ---------------- Autenticação ---------------- */
+/* ---------------- Autenticação integrada à API ---------------- */
 
 var Auth = {
   chave: 'stockmaster_sessao',
+  api: 'https://stockmaster-backend-984l.onrender.com/api/usuarios',
 
-  entrar: function (usuario, senha) {
-    var dados = DB.ler();
+  entrar: async function (usuario, senha) {
+    var resposta;
 
-    for (var i = 0; i < dados.usuarios.length; i++) {
-      var u = dados.usuarios[i];
-
-      if (u.usuario === usuario && u.senha === senha) {
-        sessionStorage.setItem(this.chave, JSON.stringify({
-          nome: u.nome,
-          perfil: u.perfil
-        }));
-
-        return true;
-      }
+    try {
+      resposta = await fetch(this.api + '/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          usuario: usuario,
+          senha: senha
+        })
+      });
+    } catch (erro) {
+      throw new Error('Não foi possível conectar ao servidor. Verifique sua internet e tente novamente.');
     }
 
-    return false;
+    var dados = {};
+
+    try {
+      dados = await resposta.json();
+    } catch (erro) {
+      dados = {};
+    }
+
+    if (!resposta.ok) {
+      throw new Error(
+        dados.detail || 'Não foi possível realizar o login.'
+      );
+    }
+
+    if (!dados.id || !dados.usuario) {
+      throw new Error('A API retornou dados de login incompletos.');
+    }
+
+    var sessao = {
+      id: dados.id,
+      nome: dados.nome,
+      usuario: dados.usuario,
+      perfil: dados.perfil
+    };
+
+    sessionStorage.setItem(this.chave, JSON.stringify(sessao));
+
+    return true;
   },
 
   atual: function () {
     var bruto = sessionStorage.getItem(this.chave);
-    return bruto ? JSON.parse(bruto) : null;
+
+    if (!bruto) return null;
+
+    try {
+      return JSON.parse(bruto);
+    } catch (e) {
+      sessionStorage.removeItem(this.chave);
+      return null;
+    }
   },
 
   sair: function () {
@@ -203,7 +242,10 @@ function montarLayout() {
   topo.innerHTML = '<span>' + usuario.nome + ' &middot; ' + usuario.perfil + '</span>';
 
   var conteudo = document.querySelector('.conteudo');
-  conteudo.insertBefore(topo, conteudo.firstChild);
+
+  if (conteudo) {
+    conteudo.insertBefore(topo, conteudo.firstChild);
+  }
 
   document.getElementById('link-sair').onclick = function (e) {
     e.preventDefault();
